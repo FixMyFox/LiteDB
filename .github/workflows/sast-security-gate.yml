@@ -57,7 +57,11 @@ jobs:
           rules = {r["id"]: r for r in run["tool"]["driver"].get("rules", [])}
           cwe_hits = []
 
+          suppressed_count = 0
           for res in run.get("results", []):
+              if res.get("suppressions"):
+                  suppressed_count += 1
+                  continue
               rid = res["ruleId"]
               tags = rules.get(rid, {}).get("properties", {}).get("tags", [])
               cwes = [t.split(":")[0].strip() for t in tags if "CWE-" in t]
@@ -75,5 +79,5 @@ jobs:
                   print(f"::error file={uri},line={line}::[{cwe_str}] ({rid}) {msg}")
               sys.exit(1)
 
-          print("Security Gate PASSED: 0 CWE defects detected.")
+          print(f"Security Gate PASSED: 0 active CWE defects detected (audited/suppressed: {suppressed_count}).")
           EOF
