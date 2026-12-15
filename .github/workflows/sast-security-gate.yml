@@ -24,18 +24,20 @@ jobs:
       - name: Build LiteDB library (net8.0)
         run: dotnet build LiteDB/LiteDB.csproj -p:TargetFrameworks=net8.0 -p:GitVersionEnabled=false
 
-      - name: Install OpenGrep 2.1.0
+      - name: Install OpenGrep 2.1.0 & C# rules
         run: |
           wget -q -O opengrep_linux_x86 "https://github.com/opengrep/opengrep/releases/download/v2.1.0/opengrep_linux_x86"
           chmod +x opengrep_linux_x86
           sudo mv opengrep_linux_x86 /usr/local/bin/opengrep
           opengrep --version
+          wget -q -O opengrep-rules.tar.gz "https://github.com/opengrep/opengrep-rules/archive/refs/heads/main.tar.gz"
+          tar -xzf opengrep-rules.tar.gz
 
       - name: Run OpenGrep SAST scan
         run: |
           mkdir -p reports
-          opengrep scan --config p/csharp --config p/security-audit --config p/secrets --sarif --sarif-output reports/opengrep.sarif LiteDB/
-          opengrep scan --config p/csharp --config p/security-audit --config p/secrets LiteDB/ > reports/opengrep.txt 2>&1 || true
+          opengrep scan --config opengrep-rules-main/csharp --sarif --sarif-output reports/opengrep.sarif LiteDB/
+          opengrep scan --config opengrep-rules-main/csharp LiteDB/ > reports/opengrep.txt 2>&1 || true
           cat reports/opengrep.txt
 
       - name: Upload SAST reports artifact

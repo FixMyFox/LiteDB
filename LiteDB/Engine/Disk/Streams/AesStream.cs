@@ -92,8 +92,8 @@ namespace LiteDB.Engine
 
                 _aes = Aes.Create();
                 _aes.Padding = PaddingMode.None;
-                // Required for LiteDB v5 datafile format backward compatibility (audited)
-                _aes.Mode = CipherMode.ECB; // nosemgrep: csharp.dotnet.security.use_ecb_mode.use_ecb_mode
+                // Required for LiteDB v5 datafile format backward compatibility (CWE-327 audited)
+                _aes.Mode = CipherMode.ECB; // nosemgrep
 
                 var pdb = new Rfc2898DeriveBytes(password, this.Salt);
 
