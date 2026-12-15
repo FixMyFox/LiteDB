@@ -1,0 +1,79 @@
+name: SAST Security Gate (OpenGrep)
+
+on:
+  push:
+    branches: [ dev ]
+  pull_request:
+    branches: [ dev ]
+  workflow_dispatch:
+
+jobs:
+  sast-opengrep:
+    name: Build & OpenGrep CWE Security Gate
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Build LiteDB library (net8.0)
+        run: dotnet build LiteDB/LiteDB.csproj -p:TargetFrameworks=net8.0 -p:GitVersionEnabled=false
+
+      - name: Install OpenGrep 2.1.0
+        run: |
+          wget -q -O opengrep_linux_x86 "https://github.com/opengrep/opengrep/releases/download/v2.1.0/opengrep_linux_x86"
+          chmod +x opengrep_linux_x86
+          sudo mv opengrep_linux_x86 /usr/local/bin/opengrep
+          opengrep --version
+
+      - name: Run OpenGrep SAST scan
+        run: |
+          mkdir -p reports
+          opengrep scan --config p/csharp --config p/security-audit --config p/secrets --sarif --sarif-output reports/opengrep.sarif LiteDB/
+          opengrep scan --config p/csharp --config p/security-audit --config p/secrets LiteDB/ > reports/opengrep.txt 2>&1 || true
+          cat reports/opengrep.txt
+
+      - name: Upload SAST reports artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: opengrep-sast-reports
+          path: reports/
+
+      - name: Security Gate (Fail on CWE defects)
+        run: |
+          python3 - << 'EOF'
+          import json, sys
+
+          with open("reports/opengrep.sarif", encoding="utf-8") as f:
+              sarif = json.load(f)
+
+          run = sarif["runs"][0]
+          rules = {r["id"]: r for r in run["tool"]["driver"].get("rules", [])}
+          cwe_hits = []
+
+          for res in run.get("results", []):
+              rid = res["ruleId"]
+              tags = rules.get(rid, {}).get("properties", {}).get("tags", [])
+              cwes = [t.split(":")[0].strip() for t in tags if "CWE-" in t]
+              if cwes:
+                  loc = res["locations"][0]["physicalLocation"]
+                  uri = loc["artifactLocation"]["uri"]
+                  line = loc["region"].get("startLine", 0)
+                  msg = res["message"]["text"]
+                  cwe_hits.append((cwes, uri, line, rid, msg))
+
+          if cwe_hits:
+              print(f"Security Gate BLOCKED: {len(cwe_hits)} CWE defect(s) found!")
+              for cwes, uri, line, rid, msg in cwe_hits:
+                  cwe_str = ", ".join(cwes)
+                  print(f"::error file={uri},line={line}::[{cwe_str}] ({rid}) {msg}")
+              sys.exit(1)
+
+          print("Security Gate PASSED: 0 CWE defects detected.")
+          EOF
