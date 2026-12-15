@@ -139,7 +139,7 @@ namespace LiteDB
         /// </summary>
         public static long ParseFileSize(string size)
         {
-            var match = Regex.Match(size, @"^(\d+)\s*([tgmk])?(b|byte|bytes)?$", RegexOptions.IgnoreCase);
+            var match = Regex.Match(size, @"^(\d+)\s*([tgmk])?(b|byte|bytes)?$", RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1));
 
             if (!match.Success) return 0;
 
